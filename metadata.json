@@ -1,0 +1,6 @@
+{
+  "name": "LUQMAN — The Wisdom Experience",
+  "description": "لقمان | تجربه‌ای تعاملی و سینمایی برای کشف حکمت‌های سوره مبارکه لقمان",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

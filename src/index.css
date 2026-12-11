@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+:root {
+  --page: #FFFFFF;
+  --tile: #F2F2F0;
+  --tile-deep: #E4E4E0;
+  --ink: #141414;
+  --muted: #6F6F6A;
+  --brand: #1F3DFF;
+  --brand-deep: #1530C8;
+
+  --font-persian: "Vazirmatn", system-ui, -apple-system, sans-serif;
+  --font-quran: "Amiri Quran", "Amiri", "Traditional Arabic", serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-persian);
+    scroll-behavior: smooth;
+    background-color: var(--page);
+    color: var(--ink);
+  }
+
+  body {
+    overflow-x: hidden;
+    font-feature-settings: "ss01";
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.font-persian {
+  font-family: var(--font-persian);
+}
+
+.font-quran {
+  font-family: var(--font-quran);
+  direction: rtl;
+  unicode-bidi: isolate;
+  font-feature-settings: "liga" 1, "calt" 1, "mark" 1, "mkmk" 1;
+}
+
+/* Subtle architectural grid background inspired by deckerj.com */
+.studio-grid-bg {
+  background-color: #F2F2F0;
+  background-image:
+    linear-gradient(to right, rgba(20, 20, 20, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 20, 20, 0.04) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Open Quran fine paper texture */
+.mushaf-paper {
+  background-color: #FCFBF7;
+  background-image:
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.9) 0%, rgba(242, 240, 234, 0.55) 100%);
+}
+
+/* Custom subtle rounded scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F2F2F0;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(20, 20, 20, 0.22);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #1F3DFF;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
