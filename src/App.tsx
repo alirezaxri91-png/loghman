@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Menu, Volume2, VolumeX } from 'lucide-react';
+import { Menu, Volume2, VolumeX, WifiOff } from 'lucide-react';
 import Quran3DScene from './components/Quran3DScene';
 import QuranBookSection from './components/QuranBookSection';
 import TranslationsSection from './components/TranslationsSection';
@@ -10,7 +10,6 @@ import NavigationOverlay from './components/NavigationOverlay';
 import {
   QURAN_BOOK_PAGES,
   SURAH_AUDIO_END_SEC,
-  SURAH_AUDIO_URL,
   SURAH_LUQMAN_VERSES,
   SURAH_META,
   SurahVerse,
@@ -22,6 +21,9 @@ const BOOKMARKS_KEY = 'luqman_bookmarked_verses_v2';
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
   const [selectedVerse, setSelectedVerse] = useState<SurahVerse | null>(null);
   const [highlightedVerseNumber, setHighlightedVerseNumber] = useState<number | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -29,7 +31,7 @@ export default function App() {
 
   // Synced Audio Player State (00:00 to 20:14)
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const triedDirectAudioRef = useRef(false);
+  const audioRetryCountRef = useRef(0);
   const fallbackTimerRef = useRef<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -53,7 +55,18 @@ export default function App() {
     }
   }, [bookmarkedVerses]);
 
-  // Initialize HTMLAudioElement with /api/audio streaming proxy first, falling back to direct URL
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Initialize HTMLAudioElement using our guaranteed /api/audio streaming proxy
   useEffect(() => {
     const audio = new Audio('/api/audio');
     audio.preload = 'metadata';
@@ -70,37 +83,49 @@ export default function App() {
       setCurrentTime(audio.currentTime);
     };
 
+    const onCanPlay = () => {
+      audioRetryCountRef.current = 0;
+      setFallbackSyncMode(false);
+      setAudioError(null);
+    };
+
     const onEnded = () => {
       setIsPlaying(false);
     };
 
     const onError = () => {
-      if (!triedDirectAudioRef.current) {
-        triedDirectAudioRef.current = true;
-        audio.src = SURAH_AUDIO_URL;
-        audio.load();
+      if (audioRetryCountRef.current < 1) {
+        audioRetryCountRef.current += 1;
+        window.setTimeout(() => {
+          if (audioRef.current === audio) {
+            audio.src = `/api/audio?retry=${Date.now()}`;
+            audio.load();
+          }
+        }, 900);
         return;
       }
       setFallbackSyncMode(true);
       setAudioError(
-        'دسترسی مستقیم به فایل صوتی برقرار نشد؛ حالت هم‌گام‌سازی خودکار متن فعال شد تا هایلایت زنده آیات بدون توقف کار کند.',
+        'در اتصال به سرور صوتی خطایی رخ داد؛ حالت هم‌گام‌سازی زنده متن فعال شد.',
       );
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
+    audio.addEventListener('canplay', onCanPlay);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
 
     return () => {
       audio.pause();
       audio.removeEventListener('timeupdate', onTimeUpdate);
+      audio.removeEventListener('canplay', onCanPlay);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
       if (fallbackTimerRef.current) clearInterval(fallbackTimerRef.current);
     };
   }, []);
 
-  // Fallback timer if MP3 host is unreachable so live highlight still works smoothly
+  // Fallback timer if offline / unreachable so live highlight still works smoothly
   useEffect(() => {
     if (fallbackTimerRef.current) {
       clearInterval(fallbackTimerRef.current);
@@ -140,6 +165,55 @@ export default function App() {
     [],
   );
 
+  const startRealAudioPlayback = useCallback(async (audio: HTMLAudioElement, targetTime?: number) => {
+    try {
+      if (audio.error || audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+        audio.src = `/api/audio?v=${Date.now()}`;
+        audio.load();
+      }
+      if (typeof targetTime === 'number') {
+        try {
+          audio.currentTime = targetTime;
+        } catch {
+          // ignore if metadata not yet loaded
+        }
+      }
+      await audio.play();
+      setFallbackSyncMode(false);
+      setAudioError(null);
+      setIsPlaying(true);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      // Try one clean reload from /api/audio before entering fallback sync mode
+      try {
+        audio.src = `/api/audio?v=${Date.now()}`;
+        audio.load();
+        if (typeof targetTime === 'number') {
+          try {
+            audio.currentTime = targetTime;
+          } catch {
+            // ignore
+          }
+        }
+        await audio.play();
+        setFallbackSyncMode(false);
+        setAudioError(null);
+        setIsPlaying(true);
+      } catch (retryErr) {
+        if (retryErr instanceof DOMException && retryErr.name === 'AbortError') {
+          return;
+        }
+        setFallbackSyncMode(true);
+        setAudioError(
+          'امکان پخش مستقیم فایل صوتی در این لحظه نبود؛ حالت هم‌گام‌سازی زنده متن فعال شد.',
+        );
+        setIsPlaying(true);
+      }
+    }
+  }, []);
+
   const handleTogglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -150,44 +224,18 @@ export default function App() {
       return;
     }
 
+    const startTime = currentTime >= SURAH_AUDIO_END_SEC ? 0 : currentTime;
     if (currentTime >= SURAH_AUDIO_END_SEC) {
       setCurrentTime(0);
-      if (!fallbackSyncMode) audio.currentTime = 0;
     }
 
-    if (fallbackSyncMode) {
+    if (fallbackSyncMode && !isOnline) {
       setIsPlaying(true);
       return;
     }
 
     setAudioError(null);
-    void audio
-      .play()
-      .then(() => {
-        setIsPlaying(true);
-      })
-      .catch(() => {
-        if (!triedDirectAudioRef.current) {
-          triedDirectAudioRef.current = true;
-          audio.src = SURAH_AUDIO_URL;
-          void audio
-            .play()
-            .then(() => setIsPlaying(true))
-            .catch(() => {
-              setFallbackSyncMode(true);
-              setAudioError(
-                'امکان پخش مستقیم فایل صوتی در این مرورگر نبود؛ حالت هم‌گام‌سازی زنده متن فعال شد.',
-              );
-              setIsPlaying(true);
-            });
-          return;
-        }
-        setFallbackSyncMode(true);
-        setAudioError(
-          'امکان پخش مستقیم فایل صوتی در این مرورگر نبود؛ حالت هم‌گام‌سازی زنده متن فعال شد.',
-        );
-        setIsPlaying(true);
-      });
+    void startRealAudioPlayback(audio, startTime);
   };
 
   const handleSeekTo = useCallback(
@@ -202,21 +250,15 @@ export default function App() {
           // ignore if metadata not yet loaded
         }
       }
-      if (autoPlay && !isPlaying) {
-        if (fallbackSyncMode) {
+      if (autoPlay) {
+        if (fallbackSyncMode && !isOnline) {
           setIsPlaying(true);
-        } else if (audio) {
-          void audio
-            .play()
-            .then(() => setIsPlaying(true))
-            .catch(() => {
-              setFallbackSyncMode(true);
-              setIsPlaying(true);
-            });
+        } else if (audio && !isPlaying) {
+          void startRealAudioPlayback(audio, clamped);
         }
       }
     },
-    [fallbackSyncMode, isPlaying],
+    [fallbackSyncMode, isOnline, isPlaying, startRealAudioPlayback],
   );
 
   const handleToggleMute = () => {
@@ -387,6 +429,17 @@ export default function App() {
         soundMuted={soundMuted}
         onToggleMute={handleToggleMute}
       />
+
+      {!isOnline && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 z-50 flex items-center justify-center sm:justify-start gap-2.5 bg-[#141414] text-[#FFFFFF] px-4 py-3 rounded-2xl shadow-xl font-persian text-xs sm:text-sm border border-[#FFFFFF]/15"
+        >
+          <WifiOff className="w-4 h-4 text-[#C4A661] shrink-0" />
+          <span>شما آفلاین هستید؛ متن آیات، ترجمه و تاریخچهٔ گفت‌وگو در دسترس است.</span>
+        </div>
+      )}
     </div>
   );
 }

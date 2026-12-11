@@ -207,24 +207,155 @@ async function createServer() {
     res.json({ ok: true });
   });
 
-  // Fixed allowlisted audio streaming proxy so Range requests & audio/mpeg MIME work across browsers
-  app.get('/api/audio', async (req, res) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30000);
+  const AUDIO_CACHE_PATH = '/tmp/surah_luqman_audio.mp3';
+  const UUPLOAD_VIEW_URL = 'https://uupload.ir/view/downloadfile_kl8vg.mp3';
+  let cachedUuploadUrl: string | null = null;
+  let warmingPromise: Promise<void> | null = null;
 
+  async function resolveFreshAudioUrl(): Promise<string> {
     try {
-      const headers: Record<string, string> = {};
-      if (typeof req.headers.range === 'string') {
-        headers.Range = req.headers.range;
+      const viewRes = await fetch(UUPLOAD_VIEW_URL, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        },
+      });
+      if (viewRes.ok) {
+        const html = await viewRes.text();
+        const match = /https:\/\/s\d+\.uupload\.ir\/filelink\/[^"'\s]+\/downloadfile_kl8vg\.mp3/i.exec(
+          html,
+        );
+        if (match && match[0]) {
+          cachedUuploadUrl = match[0];
+          return match[0];
+        }
       }
+    } catch {
+      // ignore and fall back
+    }
+    return cachedUuploadUrl || SURAH_AUDIO_URL;
+  }
 
-      const upstream = await fetch(SURAH_AUDIO_URL, {
+  async function fetchUpstreamAudio(rangeHeader?: string): Promise<Response | null> {
+    let targetUrl = cachedUuploadUrl || (await resolveFreshAudioUrl());
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const headers: Record<string, string> = {
+        Referer: 'https://uupload.ir/',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      };
+      if (rangeHeader) headers.Range = rangeHeader;
+
+      const upstream = await fetch(targetUrl, {
         method: 'GET',
         headers,
-        signal: controller.signal,
+        redirect: 'manual',
       });
 
-      if (!upstream.ok && upstream.status !== 206) {
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      const isRedirect = upstream.status >= 300 && upstream.status < 400;
+      const isHtml = contentType.includes('text/html');
+
+      if (!isRedirect && !isHtml && (upstream.ok || upstream.status === 206)) {
+        return upstream;
+      }
+
+      // Cancel body before retrying with a newly resolved link
+      await upstream.body?.cancel().catch(() => {});
+      targetUrl = await resolveFreshAudioUrl();
+    }
+
+    return null;
+  }
+
+  function warmAudioCache(): Promise<void> {
+    if (warmingPromise) return warmingPromise;
+    if (fs.existsSync(AUDIO_CACHE_PATH) && fs.statSync(AUDIO_CACHE_PATH).size > 7000000) {
+      return Promise.resolve();
+    }
+    warmingPromise = (async () => {
+      try {
+        const upstream = await fetchUpstreamAudio();
+        if (!upstream || !upstream.body) return;
+        const partPath = `${AUDIO_CACHE_PATH}.part`;
+        const arrayBuf = await upstream.arrayBuffer();
+        const buf = Buffer.from(arrayBuf);
+        // Verify MP3 (ID3 tag or MPEG sync word) and valid size
+        const isId3 = buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33;
+        const isMpegSync = buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0;
+        if (buf.length > 7000000 && (isId3 || isMpegSync)) {
+          fs.writeFileSync(partPath, buf);
+          fs.renameSync(partPath, AUDIO_CACHE_PATH);
+        }
+      } catch {
+        // ignore background cache error
+      } finally {
+        warmingPromise = null;
+      }
+    })();
+    return warmingPromise;
+  }
+
+  // Warm the local audio cache shortly after startup for instant playback
+  setTimeout(() => {
+    void warmAudioCache();
+  }, 1200);
+
+  // HEAD support for browsers / media players checking stream metadata
+  app.head('/api/audio', (_req, res) => {
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    if (fs.existsSync(AUDIO_CACHE_PATH)) {
+      const stat = fs.statSync(AUDIO_CACHE_PATH);
+      if (stat.size > 7000000) {
+        res.setHeader('Content-Length', String(stat.size));
+      }
+    }
+    res.status(200).end();
+  });
+
+  // Guaranteed MP3 streaming proxy (serves local validated cache with full Range support, or live-streams uupload.ir)
+  app.get('/api/audio', async (req, res) => {
+    try {
+      if (fs.existsSync(AUDIO_CACHE_PATH)) {
+        const stat = fs.statSync(AUDIO_CACHE_PATH);
+        if (stat.size > 7000000) {
+          const total = stat.size;
+          const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : '';
+          res.setHeader('Content-Type', 'audio/mpeg');
+          res.setHeader('Accept-Ranges', 'bytes');
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+
+          if (rangeHeader) {
+            const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+            if (match) {
+              const start = match[1] ? Number(match[1]) : 0;
+              const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
+              if (start >= 0 && start <= end && start < total) {
+                res.status(206);
+                res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+                res.setHeader('Content-Length', String(end - start + 1));
+                fs.createReadStream(AUDIO_CACHE_PATH, { start, end }).pipe(res);
+                return;
+              }
+            }
+          }
+
+          res.status(200);
+          res.setHeader('Content-Length', String(total));
+          fs.createReadStream(AUDIO_CACHE_PATH).pipe(res);
+          return;
+        }
+      }
+
+      // Trigger background cache while streaming immediately
+      void warmAudioCache();
+
+      const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : undefined;
+      const upstream = await fetchUpstreamAudio(rangeHeader);
+      if (!upstream || !upstream.body) {
         res.status(502).json({ error: 'Audio stream unavailable' });
         return;
       }
@@ -239,12 +370,9 @@ async function createServer() {
       const contentRange = upstream.headers.get('content-range');
       if (contentRange) res.setHeader('Content-Range', contentRange);
 
-      if (!upstream.body) {
-        res.status(502).end();
-        return;
-      }
-
-      const nodeStream = Readable.fromWeb(upstream.body as unknown as Parameters<typeof Readable.fromWeb>[0]);
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as Parameters<typeof Readable.fromWeb>[0],
+      );
       req.on('close', () => {
         nodeStream.destroy();
       });
@@ -253,8 +381,6 @@ async function createServer() {
       if (!res.headersSent) {
         res.status(502).json({ error: 'Audio proxy error' });
       }
-    } finally {
-      clearTimeout(timer);
     }
   });
 

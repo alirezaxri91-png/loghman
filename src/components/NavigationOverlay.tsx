@@ -1,5 +1,6 @@
 import { X, Volume2, VolumeX } from 'lucide-react';
 import { SURAH_META } from '../data/surahLuqman';
+import PWAInstallButton from './PWAInstallButton';
 
 interface NavigationOverlayProps {
   isOpen: boolean;
@@ -66,7 +67,7 @@ export default function NavigationOverlay({
         ))}
       </nav>
 
-      <div className="max-w-[1320px] w-full mx-auto pt-5 border-t border-[#141414]/12 flex items-center justify-between gap-4">
+      <div className="max-w-[1320px] w-full mx-auto pt-5 border-t border-[#141414]/12 flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={onToggleMute}
@@ -75,6 +76,8 @@ export default function NavigationOverlay({
           {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-[#1F3DFF]" />}
           <span>{soundMuted ? 'وصل صدای ورق‌زدن' : 'قطع صدای ورق‌زدن'}</span>
         </button>
+
+        <PWAInstallButton />
       </div>
     </div>
   );

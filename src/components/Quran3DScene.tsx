@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { soundEngine } from '../audio/soundEngine';
 import { SURAH_META, toPersianDigits } from '../data/surahLuqman';
+import PWAInstallButton from './PWAInstallButton';
 
 interface Quran3DSceneProps {
   onJumpToBook: () => void;
@@ -676,7 +677,7 @@ export default function Quran3DScene({ onJumpToBook }: Quran3DSceneProps) {
             <p className="font-persian text-sm sm:text-base text-[#6F6F6A] mt-2">
               تلاوت و ترجمهٔ {SURAH_META.translatorName} · {toPersianDigits(34)} آیه
             </p>
-            <div className="mt-5 pointer-events-auto">
+            <div className="mt-5 pointer-events-auto flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={onJumpToBook}
@@ -684,6 +685,7 @@ export default function Quran3DScene({ onJumpToBook }: Quran3DSceneProps) {
               >
                 مشاهدهٔ قرآن و پخش صوت
               </button>
+              <PWAInstallButton />
             </div>
           </div>
           <div />
