@@ -7,6 +7,7 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
@@ -14,33 +15,33 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'favicon-32x32.png', 'apple-touch-icon.png'],
         manifest: {
-          id: '/',
-          name: 'سورهٔ لقمان — تلاوت، ترجمه و لقمان‌بات',
+          id: './',
+          name: 'سورهٔ لقمان — تلاوت، ترجمه و کاوش آیات',
           short_name: 'سوره لقمان',
           description:
-            'تجربه تعاملی و سه‌بعدی سورهٔ مبارکه لقمان همراه با تلاوت هماهنگ، ترجمه فارسی علی ملکی و لقمان‌بات',
+            'تجربه تعاملی و سه‌بعدی سورهٔ مبارکه لقمان همراه با تلاوت هماهنگ، ترجمه فارسی علی ملکی و ۶۰ پرسش و پاسخ قرآنی',
           theme_color: '#FFFFFF',
           background_color: '#FFFFFF',
           display: 'standalone',
           dir: 'rtl',
           lang: 'fa',
-          start_url: '/',
-          scope: '/',
+          start_url: './',
+          scope: './',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: 'pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: 'pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: 'pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -50,7 +51,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /\/audio\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

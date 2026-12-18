@@ -10,7 +10,7 @@
   --brand-deep: #1530C8;
 
   --font-persian: "Vazirmatn", system-ui, -apple-system, sans-serif;
-  --font-quran: "Amiri Quran", "Amiri", "Traditional Arabic", serif;
+  --font-quran: "Noto Naskh Arabic", "Vazirmatn", Tahoma, Arial, sans-serif;
 }
 
 @layer base {
@@ -48,7 +48,10 @@
   font-family: var(--font-quran);
   direction: rtl;
   unicode-bidi: isolate;
-  font-feature-settings: "liga" 1, "calt" 1, "mark" 1, "mkmk" 1;
+  font-weight: 500;
+  letter-spacing: 0;
+  word-spacing: 0.08em;
+  font-feature-settings: "liga" 1, "calt" 1;
 }
 
 /* Subtle architectural grid background inspired by deckerj.com */

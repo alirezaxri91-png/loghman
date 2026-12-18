@@ -18,6 +18,17 @@ import { soundEngine } from './audio/soundEngine';
 
 const BOOKMARKS_KEY = 'luqman_bookmarked_verses_v2';
 
+function getAudioCandidates(): string[] {
+  if (typeof window === 'undefined') return ['./audio/surah-luqman.mp3'];
+  const candidates = [
+    new URL('audio/surah-luqman.mp3', window.location.href).href,
+    './audio/surah-luqman.mp3',
+    '/audio/surah-luqman.mp3',
+    '/api/audio',
+  ];
+  return Array.from(new Set(candidates));
+}
+
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
@@ -31,7 +42,7 @@ export default function App() {
 
   // Synced Audio Player State (00:00 to 20:14)
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioRetryCountRef = useRef(0);
+  const candidateIndexRef = useRef(0);
   const fallbackTimerRef = useRef<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -66,9 +77,11 @@ export default function App() {
     };
   }, []);
 
-  // Initialize HTMLAudioElement using our guaranteed /api/audio streaming proxy
+  // Initialize HTMLAudioElement with static bundled MP3 first (works on GitHub Pages + localhost)
   useEffect(() => {
-    const audio = new Audio('/api/audio');
+    const candidates = getAudioCandidates();
+    candidateIndexRef.current = 0;
+    const audio = new Audio(candidates[0]);
     audio.preload = 'metadata';
     audioRef.current = audio;
 
@@ -84,7 +97,6 @@ export default function App() {
     };
 
     const onCanPlay = () => {
-      audioRetryCountRef.current = 0;
       setFallbackSyncMode(false);
       setAudioError(null);
     };
@@ -94,19 +106,16 @@ export default function App() {
     };
 
     const onError = () => {
-      if (audioRetryCountRef.current < 1) {
-        audioRetryCountRef.current += 1;
-        window.setTimeout(() => {
-          if (audioRef.current === audio) {
-            audio.src = `/api/audio?retry=${Date.now()}`;
-            audio.load();
-          }
-        }, 900);
+      const nextIdx = candidateIndexRef.current + 1;
+      if (nextIdx < candidates.length) {
+        candidateIndexRef.current = nextIdx;
+        audio.src = candidates[nextIdx];
+        audio.load();
         return;
       }
       setFallbackSyncMode(true);
       setAudioError(
-        'در اتصال به سرور صوتی خطایی رخ داد؛ حالت هم‌گام‌سازی زنده متن فعال شد.',
+        'در اتصال به فایل صوتی خطایی رخ داد؛ حالت هم‌گام‌سازی زنده متن فعال شد.',
       );
     };
 
@@ -166,9 +175,11 @@ export default function App() {
   );
 
   const startRealAudioPlayback = useCallback(async (audio: HTMLAudioElement, targetTime?: number) => {
-    try {
-      if (audio.error || audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
-        audio.src = `/api/audio?v=${Date.now()}`;
+    const candidates = getAudioCandidates();
+
+    const tryPlaySource = async (src?: string) => {
+      if (src) {
+        audio.src = src;
         audio.load();
       }
       if (typeof targetTime === 'number') {
@@ -182,35 +193,31 @@ export default function App() {
       setFallbackSyncMode(false);
       setAudioError(null);
       setIsPlaying(true);
+    };
+
+    try {
+      const needsReset = audio.error || audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE;
+      await tryPlaySource(needsReset ? candidates[0] : undefined);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         return;
       }
-      // Try one clean reload from /api/audio before entering fallback sync mode
-      try {
-        audio.src = `/api/audio?v=${Date.now()}`;
-        audio.load();
-        if (typeof targetTime === 'number') {
-          try {
-            audio.currentTime = targetTime;
-          } catch {
-            // ignore
+      for (let i = 0; i < candidates.length; i++) {
+        try {
+          candidateIndexRef.current = i;
+          await tryPlaySource(candidates[i]);
+          return;
+        } catch (retryErr) {
+          if (retryErr instanceof DOMException && retryErr.name === 'AbortError') {
+            return;
           }
         }
-        await audio.play();
-        setFallbackSyncMode(false);
-        setAudioError(null);
-        setIsPlaying(true);
-      } catch (retryErr) {
-        if (retryErr instanceof DOMException && retryErr.name === 'AbortError') {
-          return;
-        }
-        setFallbackSyncMode(true);
-        setAudioError(
-          'امکان پخش مستقیم فایل صوتی در این لحظه نبود؛ حالت هم‌گام‌سازی زنده متن فعال شد.',
-        );
-        setIsPlaying(true);
       }
+      setFallbackSyncMode(true);
+      setAudioError(
+        'امکان پخش مستقیم فایل صوتی در این مرورگر نبود؛ حالت هم‌گام‌سازی زنده متن فعال شد.',
+      );
+      setIsPlaying(true);
     }
   }, []);
 
@@ -345,10 +352,10 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('luqman-bot')}
+              onClick={() => scrollToSection('surah-qa')}
               className="hover:text-[#1F3DFF] transition-colors cursor-pointer whitespace-nowrap"
             >
-              لقمان‌بات
+              ۶۰ پرسش و پاسخ
             </button>
             <button
               type="button"

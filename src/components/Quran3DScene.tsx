@@ -136,17 +136,17 @@ function createMushafPageTexture(side: 'left' | 'right', isSurahPage: boolean): 
     ctx.strokeRect(88, 96, 592, 92);
 
     ctx.fillStyle = '#141414';
-    ctx.font = '600 42px "Amiri Quran", "Amiri", serif';
+    ctx.font = '600 40px "Noto Naskh Arabic", "Vazirmatn", sans-serif';
     ctx.textAlign = 'center';
     ctx.direction = 'rtl';
     ctx.fillText('سُورَةُ لُقْمَانَ', 384, 155);
 
     ctx.fillStyle = '#1F3DFF';
-    ctx.font = '400 30px "Amiri Quran", "Amiri", serif';
+    ctx.font = '500 28px "Noto Naskh Arabic", "Vazirmatn", sans-serif';
     ctx.fillText('بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ الٓمٓ ﴿1﴾', 384, 250);
 
     ctx.fillStyle = '#141414';
-    ctx.font = '400 26px "Amiri Quran", "Amiri", serif';
+    ctx.font = '500 24px "Noto Naskh Arabic", "Vazirmatn", sans-serif';
     const lines = [
       'تِلْكَ ءَايَٰتُ ٱلْكِتَٰبِ ٱلْحَكِيمِ ﴿2﴾',
       'هُدًى وَرَحْمَةً لِّلْمُحْسِنِينَ ﴿3﴾',
@@ -158,7 +158,7 @@ function createMushafPageTexture(side: 'left' | 'right', isSurahPage: boolean): 
     });
   } else if (isSurahPage && side === 'left') {
     ctx.fillStyle = '#141414';
-    ctx.font = '400 26px "Amiri Quran", "Amiri", serif';
+    ctx.font = '500 24px "Noto Naskh Arabic", "Vazirmatn", sans-serif';
     ctx.textAlign = 'center';
     ctx.direction = 'rtl';
     const lines = [

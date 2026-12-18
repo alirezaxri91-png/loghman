@@ -13,7 +13,7 @@ interface NavigationOverlayProps {
 const MENU_ITEMS = [
   { id: 'hero-journey', label: 'نمای سه‌بعدی قرآن' },
   { id: 'quran-book', label: 'صفحات قرآن و تلاوت هم‌زمان' },
-  { id: 'luqman-bot', label: 'پرسش قرآنی (لقمان‌بات)' },
+  { id: 'surah-qa', label: '۶۰ پرسش و پاسخ سورهٔ لقمان' },
   { id: 'all-translations', label: 'همهٔ ترجمه‌ها (علی ملکی)' },
   { id: 'wisdom-map', label: 'نقشهٔ حکمت' },
 ];
